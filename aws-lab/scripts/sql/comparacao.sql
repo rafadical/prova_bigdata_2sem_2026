@@ -21,9 +21,9 @@ MSCK REPAIR TABLE silver_eventos;
 SELECT count(*) AS compras, sum(price) AS receita
 FROM raw_eventos
 WHERE event_type = 'purchase'
-  AND date_format(from_unixtime(ts), '%Y-%m') = '2020-01';
+  AND date_format(from_unixtime(ts), '%Y-%m') = '2024-06';
 
--- B) Parquet particionado: lê só a pasta ano_mes=2020-01 e só as colunas usadas
+-- B) Parquet particionado: lê só a pasta ano_mes=2024-06 e só as colunas usadas
 SELECT count(*) AS compras, sum(price) AS receita
 FROM silver_eventos
-WHERE event_type = 'purchase' AND ano_mes = '2020-01';
+WHERE event_type = 'purchase' AND ano_mes = '2024-06';

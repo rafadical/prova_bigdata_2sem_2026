@@ -36,5 +36,5 @@ while IFS= read -r consulta; do
         --query 'QueryExecution.Statistics.{bytes_escaneados:DataScannedInBytes,tempo_ms:EngineExecutionTimeInMillis}' \
         --output table </dev/null
     aws athena get-query-results --query-execution-id "$ID" --max-items 20 \
-        --query 'ResultSet.Rows[].Data[].VarCharValue' --output text </dev/null
+        --query 'ResultSet.Rows[*].Data[*].VarCharValue' --output text </dev/null
 done

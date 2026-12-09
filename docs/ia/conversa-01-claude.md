@@ -21,6 +21,7 @@ credenciais da AWS ficaram só na minha máquina.
 | 28 a 32 | credenciais do Learner Lab e infra Terraform | bucket via CloudFormation (SCP bloqueia `aws_s3_bucket`); `plan` sem erros |
 | 33 e 34 | job de ETL (raw → silver + quarentena → gold), scripts da AWS, `nuvem.md` | 30 testes; gold igual ao estágio `sql`; custo de cerca de US$ 263 por mês com 1 TB por base |
 | 35 a 45 | Parte C: fundamentos, análise, uso de IA e desenho de arquitetura | números medidos em escala; o Docker travou e foi recuperado sem perda de dados |
+| 46 a 62 | execução no Learner Lab | job SUCCEEDED em 172 s com 5 milhões de eventos; Parquet particionado escaneou cerca de 3.355 vezes menos que o JSON; destroy completo |
 
 **Erros da IA, todos pegos em testes antes de chegar ao projeto:** Spark
 sem rede (troca 3), `F.nullif` inexistente e opção `multiLine` vazando entre
@@ -443,3 +444,156 @@ detalhado, troca a troca, vem a seguir.
 **Decisão:** desenho de arquitetura concluído.
 
 **Arquivos afetados:** `docs/img/arquitetura.png`, `docs/img/arquitetura.excalidraw`, `scripts/desenhar_arquitetura.py`, `docs/planejamento.md`, `docs/USO_DE_IA.md`, `docs/ia/conversa-01-claude.md`
+
+## Troca 46
+**Eu:** me ajude a executar no Learner Lab
+
+**IA:** Viu que as credenciais estavam expiradas e que faltava a região. Criou `~/.aws/config` com `us-east-1` e gerou localmente o dataset de teste (300 mil eventos) em `aws-lab/data/`, que não é versionado. Propôs um ciclo de teste antes do volume completo e me passou os comandos dos prints com o número da conta mascarado.
+
+**Decisão:** eu rodo os comandos das evidências no meu terminal; a IA confere a saída.
+
+**Arquivos afetados:** nenhum no repositório (`~/.aws/config` fica fora dele)
+
+## Troca 47
+**Eu:** me mande onde devo colar o aws detail
+
+**IA:** Explicou como abrir `%USERPROFILE%\.aws\credentials` no Bloco de Notas, apagar o conteúdo antigo e colar o bloco do AWS Details, sem colar as credenciais na conversa.
+
+**Decisão:** credenciais só no arquivo local.
+
+**Arquivos afetados:** nenhum
+
+## Troca 48
+**Eu:** colei e rodei, verifique
+
+**IA:** Confirmou que as credenciais funcionavam (sessão `voclabs`, conta mascarada), mas viu no terminal que o comando da evidência 1 não tinha sido rodado. Passou de novo o comando e o do `terraform apply`.
+
+**Decisão:** seguir para as evidências 1 e 2.
+
+**Arquivos afetados:** nenhum
+
+## Troca 49
+**Eu:** Deu errado os 2
+
+**IA:** Viu que os comandos tinham ido para abas do PowerShell, que não têm `sed`. Conferiu que nada tinha sido criado na AWS.
+
+**Decisão:** repetir no Git Bash.
+
+**Arquivos afetados:** nenhum
+
+## Troca 50
+**Eu:** cada executar no powershell abre um novo terminal que me retorna erro
+
+**IA:** Reescreveu os comandos em PowerShell puro (`-replace` no lugar de `sed`), testou a máscara da conta e passou de novo as evidências 1 e 2.
+
+**Decisão:** daqui em diante, os comandos vêm prontos para o botão Run do PowerShell.
+
+**Arquivos afetados:** nenhum
+
+## Troca 51
+**Eu:** rodei os dois, verifique
+
+**IA:** Conferiu o print 1 e o `apply`: 7 recursos criados, bucket criado pela pilha do CloudFormation em 20 s. Gerou o dataset completo (5 milhões de eventos) em segundo plano.
+
+**Decisão:** infraestrutura no ar.
+
+**Arquivos afetados:** nenhum
+
+## Troca 52
+**Eu:** rodei os dois, verifique
+
+**IA:** Não achou o envio nem o job no terminal, e a AWS mostrava o bucket vazio. Rodou ela mesma o ciclo de teste: envio de 55,8 MiB, job SUCCEEDED em 94 s, crawler criando as duas tabelas e consulta da gold no Athena. Corrigiu a exibição do resultado no `athena.sh` (uma linha por registro). Começou o envio completo (938,7 MiB) em segundo plano.
+
+**Decisão:** o ciclo de teste passou; seguir para a escala.
+
+**Arquivos afetados:** `aws-lab/scripts/athena.sh`
+
+## Troca 53
+**Eu:** depois disso o que falta ?
+
+**IA:** Listou o que faltava no Lab (prints 3 a 6, comparação no Athena, `destroy` antes de a sessão acabar) e depois dele (prints na pasta, "O que aprendi", commit, conferência final, PR), com quem faz cada passo.
+
+**Decisão:** nenhuma.
+
+**Arquivos afetados:** nenhum
+
+## Troca 54
+**Eu:** o que conseguir adiantar ?
+
+**IA:** Testou e me passou os comandos dos prints 3, 4 e 6 em PowerShell, além do passo a passo do print 5 pelo console do Athena. Sugeriu adiantar o "O que aprendi" durante o envio.
+
+**Decisão:** nenhuma.
+
+**Arquivos afetados:** nenhum
+
+## Troca 55
+**Eu:** antes do destroy deu tudo certo ? faça a verificação do print
+
+**IA:** Viu que eu tinha tirado os prints 3 e 4 cedo demais: o envio completo ainda estava no meio e o job listado era o de teste. Avisou para esperar.
+
+**Decisão:** refazer os prints 3 e 4 depois do envio e do job em escala.
+
+**Arquivos afetados:** nenhum
+
+## Troca 56
+**Eu:** o PR é para fazer hoje certo ?
+
+**IA:** Procurou no README: ele não traz a data, só a regra de que vale o último commit do fork antes do prazo. A resposta acabou ficando para a troca 62, porque o fim do envio interrompeu essa troca. Ao terminar o envio, a IA rodou o job em escala.
+
+**Decisão:** conferir a data do prazo com o professor.
+
+**Arquivos afetados:** nenhum
+
+## Troca 57
+**Eu:** rodei o print 3, verifique
+
+**IA:** Conferiu: 7 arquivos, 938,7 MiB, todos enviados entre 18:11 e 18:15.
+
+**Decisão:** print 3 aprovado.
+
+**Arquivos afetados:** nenhum
+
+## Troca 58
+**Eu:** o job terminou? posso tirar o print 4?
+
+**IA:** O job estava RUNNING havia 1 min. Pediu para esperar.
+
+**Decisão:** nenhuma.
+
+**Arquivos afetados:** nenhum
+
+## Troca 59
+**Eu:** o que mais podemos adiantar ?
+
+**IA:** Sugeriu salvar os prints 1 a 3, escrever o "O que aprendi", separar RA e link do fork e conferir se o fork está público.
+
+**Decisão:** nenhuma.
+
+**Arquivos afetados:** nenhum
+
+## Troca 60
+**Eu:** me de um resumo de tudo que foi feito, ações que tomamos, porque usamos um e não o outro
+
+**IA:** Avisou que o job em escala terminou (SUCCEEDED, 172 s) e resumiu o trabalho por parte: cada escolha, a alternativa descartada e o motivo. Depois rodou a comparação no Athena, que voltou com 0 compras: o `comparacao.sql` filtrava o mês `2020-01`, que não existe nos dados (eles começam em 2024-01), embora o `nuvem.md` já falasse em `2024-06`. Rodou uma cópia com `2024-06`: o JSON escaneou 623,7 MiB em 1.580 ms e o Parquet particionado escaneou 190,3 KiB em 507 ms, com as mesmas 4.297 compras.
+
+**Decisão:** corrigir o mês no SQL (troca 62).
+
+**Arquivos afetados:** nenhum
+
+## Troca 61
+**Eu:** verifique se deu certo o destroy e se ja finalizei tudo
+
+**IA:** Confirmou o `destroy` no terminal (7 recursos destruídos) e direto na AWS: bucket, job, crawler, database e workgroup não existem mais. Avisou que, numa linha do print 6, o Terraform encurtou o ARN e 6 dígitos da conta escaparam da máscara, e que era preciso cortar ou borrar essa parte. Listou o que ainda faltava.
+
+**Decisão:** Lab concluído; borrar o número no print 6.
+
+**Arquivos afetados:** nenhum
+
+## Troca 62
+**Eu:** sim, pode corrigir e preparar os rascunhos
+
+**IA:** Trocou o mês de `2020-01` para `2024-06` no `comparacao.sql`. Preparou os rascunhos do `nuvem.md` (tempo real do Glue, volume e tempo do Athena) e destas trocas. Respondeu à troca 56: o repositório não tem a data do prazo.
+
+**Decisão:** aprovei; a IA gravou o `nuvem.md` e este registro.
+
+**Arquivos afetados:** `aws-lab/scripts/sql/comparacao.sql`, `aws-lab/nuvem.md`, `docs/ia/conversa-01-claude.md`

@@ -76,8 +76,14 @@ aceita, um driver e um executor.
   1 milhão em 47 s. A diferença dá 7,5 MB/s de entrada JSON, ou
   **0,63 MB/s por vCPU**. Os cerca de 25 s fixos são a partida do Spark.
 - O dataset completo (5 milhões de eventos) tem cerca de 835 MB de entrada
-  processada. Com os 4 vCPU de um executor, isso dá cerca de 6 min de
-  processamento, mais a partida do Glue: bem abaixo do `timeout` de 60 min.
+  processada. Com os 4 vCPU de um executor, a estimativa era de cerca de 6 min
+  de processamento, mais a partida do Glue.
+- **Medido no Lab (09/12/2026):** o job terminou com SUCCEEDED em **172 s**
+  (2 DPU, G.1X × 2) com os 5 milhões de eventos e em 94 s com 300 mil. São
+  0,096 DPU-hora, cerca de **US$ 0,04** por execução. O Glue foi cerca de 2 vezes
+  mais rápido que a estimativa local (cerca de 1,2 MB/s por vCPU, contra 0,63).
+  A estimativa de 1 TB abaixo mantém a taxa local, mais conservadora: com a
+  taxa medida, o custo do job cairia para cerca da metade.
 - O G.2X (32 GB) não se justifica: o maior passo é a janela de duplicidade por
   `event_id`, que no dataset completo tem cerca de 650 MB e cabe no G.1X,
   e o cache usa memória e disco.
@@ -178,16 +184,21 @@ A mesma tabela, **eventos**, em duas organizações, com a mesma pergunta
 | Formato | JSON Lines, texto | Parquet colunar, snappy |
 | Layout | um arquivo, sem partição | particionado por `ano_mes` |
 | Filtro do mês | `date_format(from_unixtime(ts))`, calculado linha a linha | `ano_mes = '2024-06'`, poda de partição |
-| Volume escaneado (Athena) | _preencher após a execução_ | _preencher após a execução_ |
-| Tempo de execução (Athena) | _preencher após a execução_ | _preencher após a execução_ |
+| Volume escaneado (Athena) | 653.966.625 B (623,7 MiB), o arquivo inteiro | **194.902 B (190,3 KiB)** |
+| Tempo de execução (Athena) | 1.580 ms | **507 ms** |
+| Resultado | 4.297 compras, receita 1088938.7899999989 | 4.297 compras, receita 1088938.79 |
 
-**Expectativa, a partir das medições locais (5 milhões de eventos):** A lê o
-`events.jsonl` inteiro, cerca de 650 MB, porque o JSON não tem índice nem
-partição e o Athena precisa interpretar todas as linhas para avaliar o
-filtro. B lê só a pasta `ano_mes=2024-06` (1 de cerca de 115) e, dentro dela,
-só as colunas `event_type` e `price`. O resultado esperado é de poucas
-centenas de KB, uma redução de mais de 1.000 vezes no volume e, portanto,
-no custo.
+**Resultado medido no Athena (09/12/2026, 5 milhões de eventos):** A leu o
+`events.jsonl` inteiro, 623,7 MiB, porque o JSON não tem índice nem partição
+e o Athena precisa interpretar todas as linhas para avaliar o filtro. B leu
+só a pasta `ano_mes=2024-06` (1 de cerca de 115) e, dentro dela, só as
+colunas `event_type` e `price`: 190,3 KiB. É uma redução de **cerca de 3.355
+vezes** no volume e, como o Athena cobra por byte escaneado, no custo. Na
+prática, as duas consultas caem no mínimo de 10 MB por consulta, mas com 1 TB
+a diferença seria de cerca de US$ 5 contra menos de 1 centavo. As duas
+encontraram as mesmas 4.297 compras. A receita de A sai com erro de ponto
+flutuante (`...7899999989`), porque no JSON o `price` é lido como `double`;
+na silver ele é `decimal(12,2)` e soma centavos exatos.
 
 **Por que a diferença ocorre:**
 1. **Poda de partição:** o filtro em `ano_mes` diz ao Athena quais pastas do S3
