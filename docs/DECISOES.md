@@ -249,16 +249,190 @@
   gold no Athena, em vez de PNGs estáticos.
 
 ## pipeline integrado
-(mesmos campos)
+- **Problema:** executar os estágios sobre o diretório bruto (7 arquivos da
+  amostra) e consolidar os resultados num único `pipeline_summary.json` com as 7
+  chaves do contrato.
+- **Escolha:** o estágio chama a função `executar` de cada estágio (`stream`,
+  `nosql`, `rdd`, `sql`, `dw`, `ml`, `nlp`) em sequência, cada um gravando sua
+  saída num diretório temporário, e monta o resumo lendo essas saídas.
+- **Alternativas consideradas:** (1) chamar o `run.sh` de cada estágio como
+  subprocesso; (2) reimplementar os cálculos numa única sessão Spark, sem passar
+  pelos arquivos; (3) um orquestrador (Airflow, Step Functions).
+- **Por que a escolha:** reaproveitar as funções garante que o resumo usa
+  exatamente a mesma lógica avaliada em cada estágio, sem duplicar regras. Passar
+  pelos arquivos reproduz o encadeamento da correção (`sql` → `dw`) e cada saída
+  intermediária pode ser inspecionada. Subprocessos custariam um interpretador
+  Python a mais por estágio; reimplementar tudo criaria uma segunda versão das
+  regras que poderia divergir. Um orquestrador não roda no container sem rede e
+  é excessivo para 7 passos lineares.
+- **Limitações e riscos:** os estágios rodam em série; `stream`, `rdd` e `sql`
+  abrem e fecham uma sessão Spark cada um (cerca de 14 s no total na amostra).
+  Uma falha num estágio interrompe o pipeline inteiro.
+- **O que mudaria em outro cenário:** em produção, com dados chegando todo dia, eu
+  levaria o encadeamento para um orquestrador (Step Functions ou Airflow) com
+  reexecução por etapa, e reaproveitaria uma única sessão Spark entre os estágios.
 
 ## api
-(mesmos campos)
+- **Problema:** servir as saídas do pipeline (4 arquivos, poucas linhas) por HTTP,
+  somente leitura, no container sem rede, pronto em até 30 s e atendendo clientes
+  concorrentes.
+- **Escolha:** `http.server.ThreadingHTTPServer` da biblioteca padrão, com os
+  arquivos carregados em memória na inicialização e uma thread por requisição.
+- **Alternativas consideradas:** (1) FastAPI com Uvicorn; (2) Flask; (3)
+  `HTTPServer` sem threads.
+- **Por que a escolha:** o `requirements.txt` não tem framework web e o container
+  roda sem rede, então FastAPI ou Flask exigiriam mudar o ambiente pedido. O
+  `ThreadingHTTPServer` atende cada requisição numa thread, o que cumpre o
+  requisito de concorrência (testado com 100 requisições de 20 clientes
+  simultâneos); o `HTTPServer` simples atenderia uma por vez. Como os dados são
+  lidos uma vez e nunca alterados, as threads não disputam escrita e não
+  precisam de trava. Sobe em cerca de 1 s.
+- **Limitações e riscos:** sem validação automática de esquema, sem documentação
+  OpenAPI gerada e sem HTTPS; o roteamento é escrito à mão. Uma thread por
+  requisição não escala para milhares de conexões simultâneas. Mudanças nos
+  arquivos só aparecem reiniciando o serviço.
+- **O que mudaria em outro cenário:** com mais endpoints ou tráfego real, eu usaria
+  FastAPI (validação e OpenAPI) atrás de um servidor ASGI, lendo direto das
+  tabelas gold no Athena com cache, em vez de arquivos locais.
 
 ## Nuvem (AWS)
-Uma entrada para cada decisão abaixo, com os mesmos campos:
-- Alternativa ao recurso bloqueado para criar o bucket
-- Definição e propósito de cada camada (`raw`, `silver`, `gold`)
-- Regras de validação da silver e tratamento dos rejeitados
-- Escolha das tabelas gold
-- Tipo e número de workers do job
-- Organização física dos dados comparada no Athena
+
+### Alternativa ao recurso bloqueado para criar o bucket
+- **Problema:** criar um bucket S3 privado pelo Terraform, que seja esvaziado e
+  removido no `destroy`, num Learner Lab cuja SCP bloqueia o recurso
+  `aws_s3_bucket`.
+- **Escolha:** um `aws_cloudformation_stack` cujo template declara o
+  `AWS::S3::Bucket`, com criptografia AES256, bloqueio de acesso público,
+  `BucketOwnerEnforced` e `DeletionPolicy: Delete`. O nome sai como `output`
+  da pilha. Um `terraform_data` com `local-exec` de destroy roda
+  `aws s3 rm --recursive` antes de a pilha ser apagada.
+- **Alternativas consideradas:** (1) provider `awscc` (Cloud Control API), com
+  o recurso `awscc_s3_bucket`; (2) criar o bucket à mão no console e importá-lo.
+- **Por que a escolha:** o bloqueio vale para a chamada do provider `aws`, e
+  não para o CloudFormation, que o Lab libera. Assim o bucket continua no
+  `plan` e no `destroy` do Terraform, com um único provider, fixado na versão
+  5.31.0 que o enunciado pede. Criar à mão quebraria a exigência de recriar
+  tudo por comandos. O `plan` passou com 7 recursos.
+- **Limitações e riscos:** depende do AWS CLI na máquina que roda o
+  `destroy`. As propriedades do bucket ficam num template JSON dentro do
+  HCL, e por isso o `validate` não as confere. Se o Lab passar a bloquear o
+  CloudFormation, a criação falha.
+- **O que mudaria em outro cenário:** numa conta sem a SCP, eu usaria
+  `aws_s3_bucket` com `force_destroy = true`, que dispensa o `local-exec`. Se o
+  CloudFormation fosse bloqueado, a saída seria o provider `awscc`.
+
+### Definição e propósito de cada camada (`raw`, `silver`, `gold`)
+- **Problema:** organizar no S3 cerca de 1 GB de dados de 4 fontes, com
+  formatos diferentes (JSONL, JSON de várias linhas e Parquet), de modo que
+  seja possível reprocessar, auditar e consultar.
+- **Escolha:** `raw/` guarda os arquivos do gerador sem nenhuma alteração,
+  um por pasta (`raw/events_jsonl/`). `silver/` tem os dados tipados e
+  validados em Parquet, com eventos particionados por `ano_mes`. `quarentena/`
+  guarda os rejeitados com o motivo. `gold/` guarda as tabelas de negócio
+  agregadas, que o crawler cataloga e o Athena consulta.
+- **Alternativas consideradas:** (1) duas camadas, raw e gold, com a validação
+  e a agregação num passo só; (2) converter para Parquet já na ingestão.
+- **Por que a escolha:** com a raw intacta, sempre dá para reprocessar quando
+  uma regra muda. A silver separa "o dado está certo" de "o que o negócio
+  pergunta", e qualquer gold nova parte dela sem validar de novo. Em Parquet,
+  a silver de eventos ocupa 26% do JSON (33,6 MB contra 130 MB, medido com
+  1 milhão de eventos). Uma pasta por arquivo na raw evita que o Athena
+  misture JSON e Parquet na mesma tabela.
+- **Limitações e riscos:** os dados ficam guardados duas vezes (raw e silver):
+  no cenário de 1 TB por base, a raw custa US$ 94 por mês. A gold é
+  regravada por inteiro a cada execução.
+- **O que mudaria em outro cenário:** com carga diária, eu gravaria a raw por
+  data de chegada e processaria só as partições novas. Com muitos leitores
+  e atualizações, usaria um formato de tabela como Iceberg na silver.
+
+### Regras de validação da silver e tratamento dos rejeitados
+- **Problema:** garantir tipos, ausência de nulos, `event_id` único,
+  `event_type` no domínio e preço válido, sem perder os registros ruins.
+- **Escolha:** ler a raw com todas as colunas como texto e validar em ordem
+  (nulo → tipo → regras de negócio → duplicidade). Cada registro recebe o
+  primeiro motivo encontrado. Os rejeitados vão para `quarentena/` com os
+  valores originais, o `motivo` e `rejeitado_em`. Detalhes em
+  `aws-lab/REGRAS_SILVER.md`.
+- **Alternativas consideradas:** (1) ler com o esquema tipado e o modo
+  `DROPMALFORMED`; (2) descartar os inválidos sem guardar; (3) uma coluna de
+  flag na própria silver.
+- **Por que a escolha:** se o Spark tipar na leitura, `"abc"` em `user_id`
+  vira nulo e o motivo real se perde; lendo como texto, o teste diferencia
+  `nulo:user_id` de `tipo_invalido:user_id`. A duplicidade só considera
+  registros já válidos, então um `event_id` cuja primeira ocorrência tem preço
+  inválido mantém a segunda (caso coberto em `tests/test_job_etl.py`). Também
+  rejeito `produto_inexistente`, porque um evento sem produto sumiria em
+  silêncio na junção da gold. Os 5 testes com dados sujos passam.
+- **Limitações e riscos:** o gerador produz dados limpos (0 rejeitados em
+  1 milhão de eventos), então as regras só foram exercitadas com dados
+  injetados. Só o primeiro motivo é guardado. A janela de duplicidade
+  embaralha todos os eventos pelo `event_id`, que é o passo mais caro do job.
+- **O que mudaria em outro cenário:** com taxa de rejeição alta, eu guardaria a
+  lista de todos os motivos e criaria um alerta por limite (por exemplo,
+  mais de 1% na quarentena interrompe a gold).
+
+### Escolha das tabelas gold
+- **Problema:** entregar ao menos 2 tabelas de negócio, uma delas a receita por
+  categoria com a mesma regra do estágio `sql`.
+- **Escolha:** `receita_por_categoria` (soma de `price` dos eventos `purchase`
+  por categoria, em `decimal(18,2)`) e `funil_por_categoria` (visualizações,
+  carrinhos, compras, receita e taxa de conversão).
+- **Alternativas consideradas:** (1) receita por usuário (como o `rdd`); (2) uma
+  tabela de fato no grão do evento, já ligada às dimensões.
+- **Por que a escolha:** a receita usa a mesma regra do estágio `sql`, e a
+  conferência local com 100 mil eventos deu valores idênticos, centavo a
+  centavo, nas 5 categorias (`executar_local.sh` falha se divergir). O funil
+  responde à pergunta analítica do modelo dimensional (conversão por
+  categoria) e mostra onde a receita se perde: com 100 mil eventos, a
+  conversão vai de 15,64% (livros) a 16,88% (eletrônicos). As duas tabelas
+  têm 5 linhas, e a consulta no Athena paga só o mínimo de 10 MB.
+- **Limitações e riscos:** são agregados sem tempo, então não mostram
+  tendência. A taxa de conversão compara contagens de eventos, não sessões
+  de usuários.
+- **O que mudaria em outro cenário:** se o painel precisasse de séries
+  temporais, eu adicionaria o mês ao grão das duas tabelas, particionando a
+  gold por `ano_mes`.
+
+### Tipo e número de workers do job
+- **Problema:** dimensionar o Glue Job para o dataset em escala (cerca de 835 MB
+  de entrada processada) dentro da cota do Lab e de uma sessão de 4 h.
+- **Escolha:** G.1X (1 DPU, 4 vCPU e 16 GB por worker) com 2 workers, o
+  mínimo do tipo, como variável `glue_workers`.
+- **Alternativas consideradas:** (1) G.2X (32 GB); (2) mais workers G.1X;
+  (3) worker Standard.
+- **Por que a escolha:** medi o job localmente com 12 vCPU: 47 s para
+  1 milhão de eventos, ou 0,63 MB/s por vCPU depois de descontar a partida.
+  Com um executor de 4 vCPU, o dataset completo leva cerca de 6 min, longe
+  do timeout de 60 min. Nenhum passo precisa de 32 GB, porque o cache usa
+  memória e disco. O custo é por DPU-hora, e mais workers só encurtam o tempo.
+- **Limitações e riscos:** a extrapolação supõe que um vCPU do Glue rende como
+  o local e que o job escala linearmente. A leitura do S3 pode ser mais lenta
+  que a do SSD. Com só um executor, uma falha de worker atrasa tudo.
+- **O que mudaria em outro cenário:** no cenário de 1 TB por base (348,9 DPU-h
+  por execução), eu usaria cerca de 90 workers G.1X para terminar em cerca de
+  4 h, ou o modo Flex se a carga não tivesse prazo.
+
+### Organização física dos dados comparada no Athena
+- **Problema:** mostrar como o formato e o layout da mesma tabela mudam o
+  volume escaneado (que é o que o Athena cobra) e o tempo de consulta.
+- **Escolha:** comparar a tabela de eventos como JSON Lines na raw, sem
+  partição, e como Parquet na silver, particionado por `ano_mes`, com a mesma
+  pergunta (compras e receita de um mês), em
+  `aws-lab/scripts/sql/comparacao.sql`.
+- **Alternativas consideradas:** (1) particionar por dia; (2) Parquet sem
+  partição contra Parquet particionado; (3) particionar por `event_type`.
+- **Por que a escolha:** o JSON contra o Parquet particionado isola os dois
+  efeitos que mais pesam no custo, a poda de partição e a leitura colunar,
+  e as duas versões já existem no pipeline sem gerar dados extras. Escolhi
+  partição mensal e não diária porque os 5 milhões de eventos (um por
+  minuto) cobrem cerca de 9,5 anos: são cerca de 115 pastas de cerca de
+  1,5 MB, contra cerca de 3.500 pastas de cerca de 50 KB por dia, e arquivos
+  pequenos demais pioram o Athena. `event_type` tem só 3 valores e não
+  separaria bem os dados.
+- **Limitações e riscos:** a partição só ajuda consultas que filtram por mês.
+  Uma pergunta por produto lê todas as partições, embora só as colunas usadas.
+  Os números do Athena dependem da execução no Lab (seção 3 do `nuvem.md`).
+- **O que mudaria em outro cenário:** se a maioria das consultas filtrasse por
+  categoria ou produto, eu ordenaria os arquivos por essa coluna dentro da
+  partição, para o Parquet pular blocos pelas estatísticas de mínimo e
+  máximo.

@@ -230,3 +230,84 @@
 **Decisão:** viz aprovado e validado.
 
 **Arquivos afetados:** `src/mercadofacil/estagios/viz.py`, `tests/test_viz.py`, `scripts/gerar_graficos.py`, `docs/img/receita_por_categoria.png`, `docs/img/funil_por_categoria.png`, `docs/visualizacao.md`, `docs/DECISOES.md`
+
+## Troca 26
+**Eu:** Finalize a parte A
+
+**IA:** Montou num rascunho fora do projeto os dois estágios que faltavam: `pipeline` (chama os estágios em sequência e monta o `pipeline_summary.json`) e `api` (`ThreadingHTTPServer` da biblioteca padrão, somente leitura). Testou no container sem rede, rodando os 11 estágios isolados como a correção faz: todos com código 0 e arquivos gerados; a API ficou pronta em cerca de 1 s e respondeu certo aos 5 endpoints, 404 e 405; erros do `run.sh` com código diferente de 0. Suíte completa com 25 testes passando (incluindo 100 requisições concorrentes na API). Propôs para minha aprovação o código, os testes, o `docs/api.md` e as entradas `pipeline integrado` e `api` do `DECISOES.md`.
+
+**Decisão:** aprovei na troca 27.
+
+**Arquivos afetados:** nenhum (protótipo fora do projeto)
+
+## Troca 27
+**Eu:** Aprovo a parte A
+
+**IA:** Gravou no projeto os estágios `pipeline` e `api`, seus testes, o `docs/api.md` e as entradas `pipeline integrado` e `api` do `DECISOES.md`, e conferiu que o código do projeto é idêntico ao do rascunho testado. Reconstruiu a imagem e repetiu o teste completo a partir do projeto, no container sem rede: os 11 estágios com código 0 e saídas geradas, API pronta em cerca de 1 s com respostas, 404 e 405 corretos, erros do `run.sh` com código diferente de 0 e 25 testes passando.
+
+**Decisão:** Parte A concluída.
+
+**Arquivos afetados:** `src/mercadofacil/estagios/pipeline.py`, `src/mercadofacil/estagios/api.py`, `tests/test_pipeline.py`, `tests/test_api.py`, `docs/api.md`, `docs/DECISOES.md`
+
+## Troca 28
+**Eu:** (print do AWS Academy Learner Lab com a sessão iniciando e o painel AWS Details aberto) me mande onde eu devo colar
+
+**IA:** Explicou onde colar as credenciais temporárias do Lab (`%USERPROFILE%\.aws\credentials`) e como criar o `config` com a região `us-east-1`, sem nunca colá-las no repositório nem na conversa. Passou o comando para conferir a identidade com data e hora visíveis (evidência 1). Avisou que o Terraform e o job ainda não estão escritos, então nesta sessão só dá para fazer a evidência 1.
+
+**Decisão:** eu mesmo colei as credenciais; a IA não teve acesso a elas.
+
+**Arquivos afetados:** nenhum
+
+## Troca 29
+**Eu:** salvei o arquivo no bloco de notas, verifique se foi
+
+**IA:** Conferiu o `credentials` mostrando só os nomes dos campos e o tamanho de cada valor, sem exibir os segredos: arquivo no lugar certo, com as 3 chaves preenchidas e a região `us-east-1`. Testou a identidade com o número da conta mascarado e recebeu `ExpiredToken`: as credenciais coladas eram de uma sessão já encerrada ou de antes de a sessão ficar verde. Orientou a copiar o bloco de novo do AWS Details, com a sessão ativa.
+
+**Decisão:** vou copiar as credenciais de novo.
+
+**Arquivos afetados:** nenhum
+
+## Troca 30
+**Eu:** Colei, teste de novo
+
+**IA:** Testou a identidade com o número da conta mascarado: credenciais válidas, papel `voclabs` (sessão do Learner Lab). Notou que o bloco novo não trazia a região, então a CLI ficou sem região, e orientou a criar o arquivo `config` com `us-east-1`. Passou o comando da evidência 1 com data e hora.
+
+**Decisão:** credenciais funcionando; falta configurar a região e tirar o print 1.
+
+**Arquivos afetados:** nenhum
+
+## Troca 31
+**Eu:** adicione que a região é pt-br e pode começar a parte B
+
+**IA:** Explicou que "pt-br" não é uma região da AWS (é um código de idioma) e que o enunciado exige `us-east-1` no Learner Lab, então manteve `us-east-1`. Começou a Parte B pela infra: leu o gerador (dados em escala sem anomalias, eventos 1 por minuto) e o `.gitignore` do `aws-lab`, e escreveu num rascunho os arquivos Terraform (provider 5.31.0, bucket privado via pilha CloudFormation por causa do bloqueio do `aws_s3_bucket`, esvaziamento no destroy, banco do catálogo, Glue Job 4.0 com a LabRole, crawler da gold, workgroup do Athena, 5 outputs e um `terraform.tfvars.example`). `terraform fmt -check` e `terraform validate` passaram. Propôs a infra para minha aprovação.
+
+**Decisão:** aprovei na troca 32.
+
+**Arquivos afetados:** nenhum (protótipo fora do projeto)
+
+## Troca 32
+**Eu:** Aprovo a infra
+
+**IA:** Gravou os arquivos Terraform em `aws-lab/infra/` e um `aws-lab/job/job.py` provisório (o job entra no próximo passo). Criou o `terraform.tfvars` local, que o `.gitignore` não deixa versionar, com o ARN da LabRole lido da sessão (sem exibir o número da conta) e um nome de bucket com sufixo aleatório, já que eu não informei o RA. Rodou `terraform fmt -check`, `init`, `validate` e `plan`: tudo passou, com 7 recursos a criar e nada criado na AWS.
+
+**Decisão:** infra aprovada; `plan` sem erros.
+
+## Troca 33
+**Eu:** Sim, o job
+
+**IA:** Escreveu num rascunho o job de ETL (`aws-lab/job/job.py`, PySpark que roda no Glue e localmente): lê a raw como texto, valida em ordem (nulo, tipo, regras de negócio, duplicidade), grava silver tipada (eventos particionados por `ano_mes`), quarentena com valores originais e motivo, e duas tabelas gold (`receita_por_categoria`, `funil_por_categoria`). Nos testes apareceram dois erros, que corrigiu: `F.nullif` não funciona no PySpark 3.5.1, e a opção `multiLine` dos produtos vazava para a leitura dos eventos porque o leitor era reaproveitado. Com isso, 5 testes com dados sujos injetados passaram, um caso por regra. Rodou o job localmente com 100.000 eventos gerados (27 s) e a gold `receita_por_categoria` saiu idêntica ao estágio `sql` sobre os mesmos dados. Propôs para minha análise o job, os testes, o script `aws-lab/scripts/executar_local.sh` e o `aws-lab/REGRAS_SILVER.md`.
+
+**Decisão:** aprovei na troca 34.
+
+**Arquivos afetados:** nenhum (protótipo fora do projeto)
+
+## Troca 34
+**Eu:** aprovo o job e pode continuar o B ate o final
+
+**IA:** Gravou o job aprovado com dois ajustes. Primeiro, a raw passou a ter uma pasta por arquivo (`raw/events_jsonl/`), para o Athena criar uma tabela por pasta sem misturar formatos. Segundo, o resultado da validação ficou em cache, para a raw ser lida uma vez só. Com 1 milhão de eventos, o job levou 47 s e a silver de eventos ficou com 26% do tamanho do JSON; essas medições serviram de base para o custo. Os preços de us-east-1 vieram da AWS Price List API, consultada em 08/12/2026, porque as páginas de preços não exibem as tabelas sem JavaScript. Escreveu os scripts da AWS (envio da raw, job e crawler, consultas no Athena com volume escaneado e tempo), as consultas da gold e da comparação JSON contra Parquet particionado, o `aws-lab/nuvem.md` (reprodução, custo de cerca de US$ 263 por mês com 1 TB por base, organização física, IAM mínimo e contornos do Lab), o guia das evidências e as 6 entradas de nuvem do `DECISOES.md`. Reconstruiu a imagem: 30 testes passaram, o script local conferiu a gold com o estágio `sql`, e `fmt`, `validate` e `plan` passaram. Nada foi criado na AWS.
+
+**Decisão:** Parte B concluída no que não depende do Lab. Faltam a minha execução no Lab (evidências 1 a 6) e os números do Athena na seção 3 do `nuvem.md`.
+
+**Arquivos afetados:** `aws-lab/job/job.py`, `tests/test_job_etl.py`, `aws-lab/REGRAS_SILVER.md`, `aws-lab/nuvem.md`, `aws-lab/scripts/executar_local.sh`, `aws-lab/scripts/enviar_raw.sh`, `aws-lab/scripts/rodar_job.sh`, `aws-lab/scripts/athena.sh`, `aws-lab/scripts/sql/gold.sql`, `aws-lab/scripts/sql/comparacao.sql`, `aws-lab/evidencias/README.md`, `docs/DECISOES.md`
+
+**Arquivos afetados:** `aws-lab/infra/versions.tf`, `aws-lab/infra/variables.tf`, `aws-lab/infra/main.tf`, `aws-lab/infra/outputs.tf`, `aws-lab/infra/terraform.tfvars.example`, `aws-lab/job/job.py`
