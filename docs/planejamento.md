@@ -70,4 +70,20 @@ Nuvem (AWS us-east-1): S3, Glue Job, Crawler, Data Catalog e Athena.
 | 6 | documentação final e revisão da arquitetura |
 
 ## O que mudou em relação ao planejado
-(preencher ao final do projeto)
+
+| Planejado | O que aconteceu | Por quê |
+|---|---|---|
+| Container com Python, JDK e Spark funcionando direto | precisei das variáveis `SPARK_LOCAL_IP` e `SPARK_LOCAL_HOSTNAME` no `Dockerfile` | sem rede, o Java não resolvia o nome do container e o Spark não iniciava. O problema apareceu no primeiro teste da etapa 1 |
+| raw = "cópia sem alteração", sem layout definido | um arquivo por pasta (`raw/events_jsonl/`, `raw/products_json/` e assim por diante) | o Athena cria uma tabela por pasta; com tudo junto, a tabela de eventos em JSON misturaria Parquet e TXT, e a comparação de organização física não seria possível |
+| silver = "Parquet tipado, validado, quarentena", com as regras do enunciado | acrescentei `ts_invalido`, `produto_inexistente` e `rating_fora_da_faixa` | um evento com produto que não existe some em silêncio na junção da gold. Também passei a ler a raw como texto, para separar "nulo" de "tipo inválido" |
+| silver sem organização física definida | partição por **mês** (`ano_mes`) | com um evento por minuto, os 5 milhões de eventos cobrem cerca de 9,5 anos: por dia seriam cerca de 3.500 pastas de cerca de 50 KB |
+| gold = "tabelas de negócio", sem dizer quais | **receita por categoria** (exigida) e **funil por categoria** | o funil responde à pergunta do modelo dimensional (conversão por categoria) e foi conferida junto com a receita contra o estágio `sql` |
+| (não planejado) estimativa de custo | preços tirados da AWS Price List API | as páginas não exibem as tabelas de preço sem JavaScript; a API é a fonte oficial e traz a data de publicação |
+| cronograma de 6 etapas em sequência | as etapas 1 a 4 saíram na ordem; a 5 (nuvem) foi feita antes da documentação final, e a execução no Lab ficou por último | a nota base da Parte B não depende da AWS, então primeiro deixei tudo testado localmente e só depois gastei as horas do Lab |
+
+**Desenho de arquitetura:** a versão final (`img/arquitetura.png`, com a fonte
+editável em `img/arquitetura.excalidraw`, gerada por
+`scripts/desenhar_arquitetura.py`) acrescenta ao plano inicial a
+**quarentena** ao lado da silver, o **job local** que roda o mesmo `job.py` do
+Glue, e a leitura da **silver pelo Athena** para comparar as organizações
+físicas.

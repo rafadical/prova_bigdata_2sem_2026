@@ -20,7 +20,7 @@ credenciais da AWS ficaram só na minha máquina.
 | 26 e 27 | `pipeline`, `api` e fechamento da Parte A | 11 estágios com código 0, 25 testes passando |
 | 28 a 32 | credenciais do Learner Lab e infra Terraform | bucket via CloudFormation (SCP bloqueia `aws_s3_bucket`); `plan` sem erros |
 | 33 e 34 | job de ETL (raw → silver + quarentena → gold), scripts da AWS, `nuvem.md` | 30 testes; gold igual ao estágio `sql`; custo de cerca de US$ 263 por mês com 1 TB por base |
-| 35 a 42 | Parte C: fundamentos, análise, uso de IA | números medidos em escala; o Docker travou e foi recuperado sem perda de dados |
+| 35 a 45 | Parte C: fundamentos, análise, uso de IA e desenho de arquitetura | números medidos em escala; o Docker travou e foi recuperado sem perda de dados |
 
 **Erros da IA, todos pegos em testes antes de chegar ao projeto:** Spark
 sem rede (troca 3), `F.nullif` inexistente e opção `multiLine` vazando entre
@@ -31,7 +31,7 @@ estatísticas que travou o Docker por memória (troca 38).
 mantida `us-east-1` (troca 31); o commit falhava porque eu estava na pasta
 errada (troca 5).
 
-**O que depende de mim:** desenho de arquitetura, execução no Learner Lab com
+**O que depende de mim:** execução no Learner Lab com
 as 6 evidências, a seção "O que aprendi" do `USO_DE_IA.md` e a entrega (PR).
 
 Relatório completo: [`docs/USO_DE_IA.md`](../USO_DE_IA.md). O registro
@@ -46,7 +46,7 @@ detalhado, troca a troca, vem a seguir.
 
 **Decisão:** planejamento e formato do log aprovados; etapa 1 aguardando análise.
 
-**Arquivos afetados:** `docs/planejamento.md`, `docs/ia/conversa-01-claude.md`
+**Arquivos afetados:** `docs/planejamento.md`, `docs/USO_DE_IA.md`, `docs/ia/conversa-01-claude.md`
 
 ## Troca 2
 **Eu:** pode iniciar pela etapa 1
@@ -415,7 +415,7 @@ detalhado, troca a troca, vem a seguir.
 
 **Decisão:** Parte C gravada; revisão final é minha antes do PR.
 
-**Arquivos afetados:** `docs/fundamentos.md`, `docs/analise.md`, `docs/USO_DE_IA.md`, `docs/planejamento.md`, `docs/ia/conversa-01-claude.md`
+**Arquivos afetados:** `docs/fundamentos.md`, `docs/analise.md`, `docs/USO_DE_IA.md`, `docs/planejamento.md`, `docs/USO_DE_IA.md`, `docs/ia/conversa-01-claude.md`
 
 ## Troca 43
 **Eu:** Sim, apague
@@ -425,3 +425,21 @@ detalhado, troca a troca, vem a seguir.
 **Decisão:** `DECISOES.md` sem texto do modelo.
 
 **Arquivos afetados:** `docs/DECISOES.md`, `docs/ia/conversa-01-claude.md`
+
+## Troca 44
+**Eu:** me ajude a fazer o desenho de arquitetura
+
+**IA:** Escreveu um script que gera o desenho em dois formatos a partir da mesma descrição de caixas e setas: o PNG e a fonte editável do Excalidraw. O desenho mostra as camadas (raw, silver, quarentena, gold, consumo), o fluxo da origem até o consumo e o que roda localmente e na nuvem. Renderizou no container e corrigiu três sobreposições (rótulo em cima do título, seta atravessando a gold, legenda cortada) antes de me mandar.
+
+**Decisão:** aprovei na troca 45.
+
+**Arquivos afetados:** nenhum (rascunho fora do projeto)
+
+## Troca 45
+**Eu:** Aprovo o desenho
+
+**IA:** Gravou `docs/img/arquitetura.png`, `docs/img/arquitetura.excalidraw` e `scripts/desenhar_arquitetura.py`. No `planejamento.md`, trocou a nota provisória sobre a figura pelo que mudou no desenho final: a quarentena, o job local com o mesmo código do Glue e a leitura da silver pelo Athena. Corrigiu o `USO_DE_IA.md`, que dizia que o desenho era meu.
+
+**Decisão:** desenho de arquitetura concluído.
+
+**Arquivos afetados:** `docs/img/arquitetura.png`, `docs/img/arquitetura.excalidraw`, `scripts/desenhar_arquitetura.py`, `docs/planejamento.md`, `docs/USO_DE_IA.md`, `docs/ia/conversa-01-claude.md`
