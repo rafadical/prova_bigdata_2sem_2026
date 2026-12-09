@@ -4,6 +4,39 @@
 - Início do registro: 08/12/2026
 - Regra de trabalho: a IA propõe, eu reviso e aprovo cada arquivo antes de gravar.
 
+## Resumo (para leitura rápida)
+
+**Como trabalhamos:** em cada etapa, a IA montava o código num rascunho fora
+do repositório, testava no container (sem rede) e me mandava para análise.
+Só depois do meu "aprovo" ela gravava no projeto. Ela nunca usou o git:
+commits, fork e PR são meus, e ela só me ensinou os comandos. As
+credenciais da AWS ficaram só na minha máquina.
+
+| Trocas | Etapa | Resultado |
+|---|---|---|
+| 1 a 5 | planejamento e ambiente (`Dockerfile`, `run.sh`) | Spark não iniciava sem rede; corrigido com `SPARK_LOCAL_IP` e `SPARK_LOCAL_HOSTNAME` |
+| 6 a 21 | estágios `wordcount`, `stream`, `nosql`, `rdd`, `sql`, `ml`, `nlp` e `dw` | cada um analisado e aprovado separadamente, com testes |
+| 22 a 25 | modelo dimensional e `viz` | esquema estrela e gráficos aprovados |
+| 26 e 27 | `pipeline`, `api` e fechamento da Parte A | 11 estágios com código 0, 25 testes passando |
+| 28 a 32 | credenciais do Learner Lab e infra Terraform | bucket via CloudFormation (SCP bloqueia `aws_s3_bucket`); `plan` sem erros |
+| 33 e 34 | job de ETL (raw → silver + quarentena → gold), scripts da AWS, `nuvem.md` | 30 testes; gold igual ao estágio `sql`; custo de cerca de US$ 263 por mês com 1 TB por base |
+| 35 a 42 | Parte C: fundamentos, análise, uso de IA | números medidos em escala; o Docker travou e foi recuperado sem perda de dados |
+
+**Erros da IA, todos pegos em testes antes de chegar ao projeto:** Spark
+sem rede (troca 3), `F.nullif` inexistente e opção `multiLine` vazando entre
+leituras (troca 33), caractere de controle num script (troca 34), script de
+estatísticas que travou o Docker por memória (troca 38).
+
+**Onde a IA me corrigiu:** a região "pt-br" não existe na AWS, então foi
+mantida `us-east-1` (troca 31); o commit falhava porque eu estava na pasta
+errada (troca 5).
+
+**O que depende de mim:** desenho de arquitetura, execução no Learner Lab com
+as 6 evidências, a seção "O que aprendi" do `USO_DE_IA.md` e a entrega (PR).
+
+Relatório completo: [`docs/USO_DE_IA.md`](../USO_DE_IA.md). O registro
+detalhado, troca a troca, vem a seguir.
+
 ---
 
 ## Troca 1
@@ -292,6 +325,8 @@
 
 **Decisão:** infra aprovada; `plan` sem erros.
 
+**Arquivos afetados:** `aws-lab/infra/versions.tf`, `aws-lab/infra/variables.tf`, `aws-lab/infra/main.tf`, `aws-lab/infra/outputs.tf`, `aws-lab/infra/terraform.tfvars.example`, `aws-lab/job/job.py`
+
 ## Troca 33
 **Eu:** Sim, o job
 
@@ -310,4 +345,83 @@
 
 **Arquivos afetados:** `aws-lab/job/job.py`, `tests/test_job_etl.py`, `aws-lab/REGRAS_SILVER.md`, `aws-lab/nuvem.md`, `aws-lab/scripts/executar_local.sh`, `aws-lab/scripts/enviar_raw.sh`, `aws-lab/scripts/rodar_job.sh`, `aws-lab/scripts/athena.sh`, `aws-lab/scripts/sql/gold.sql`, `aws-lab/scripts/sql/comparacao.sql`, `aws-lab/evidencias/README.md`, `docs/DECISOES.md`
 
-**Arquivos afetados:** `aws-lab/infra/versions.tf`, `aws-lab/infra/variables.tf`, `aws-lab/infra/main.tf`, `aws-lab/infra/outputs.tf`, `aws-lab/infra/terraform.tfvars.example`, `aws-lab/job/job.py`
+## Troca 35
+**Eu:** Depois, ir à parte C
+
+**IA:** Levantou o que a Parte C pede e o que faltava (fundamentos, o restante da análise, o relatório de uso de IA e a revisão do planejamento). Começou a medir a amostra e o dataset em escala (5 milhões de eventos) para usar números reais, e rascunhou o `USO_DE_IA.md`.
+
+**Decisão:** seguir com a Parte C.
+
+**Arquivos afetados:** nenhum (rascunho fora do projeto)
+
+## Troca 36
+**Eu:** pode continuar
+
+**IA:** Rascunhou a seção de privacidade do `fundamentos.md` (LGPD, com os artigos e as medidas) enquanto a execução em escala rodava.
+
+**Decisão:** aguardar os números.
+
+**Arquivos afetados:** nenhum (rascunho fora do projeto)
+
+## Troca 37
+**Eu:** ok, me avisa quando terminar, conseguir ir adiantando o passo C ?
+
+**IA:** Rascunhou a escalabilidade do `fundamentos.md` e o "O que mudou" do `planejamento.md`. Descobriu que o `pipeline` não terminava em escala: o estágio `stream` publica lotes de 20 linhas, o que daria 250 mil micro-lotes. Interrompeu essa execução e passou a rodar os estágios em escala um a um, cronometrados.
+
+**Decisão:** registrar o limite do `stream` na análise.
+
+**Arquivos afetados:** nenhum (rascunho fora do projeto)
+
+## Troca 38
+**Eu:** adiante tudo que poder
+
+**IA:** Os estágios em escala terminaram (a acurácia do `ml` caiu para 0,8112), mas o script de estatísticas carregou os 5 milhões de eventos de uma vez em memória e travou o Docker Desktop, que divide 7,4 GB com outros projetos meus. Escreveu a seção de resultados do `analise.md` e reescreveu o script para ler os eventos linha a linha. Não instalou bibliotecas no Python do Windows.
+
+**Decisão:** eu reinicio o Docker.
+
+**Arquivos afetados:** nenhum (rascunho fora do projeto)
+
+## Troca 39
+**Eu:** Reiniciei o Docker
+
+**IA:** O motor do Docker continuava sem responder; deixou uma espera de até 10 minutos.
+
+**Decisão:** aguardar.
+
+**Arquivos afetados:** nenhum
+
+## Troca 40
+**Eu:** o docker já abriu, pode continuar
+
+**IA:** O app abriu, mas o motor seguia travado. Explicou como conferir o estado e sugeriu parar os outros containers para liberar memória, sem fazer isso por conta própria.
+
+**Decisão:** autorizei na troca 41.
+
+**Arquivos afetados:** nenhum
+
+## Troca 41
+**Eu:** pode parar o que precisar, faça apenas continuar para finalizar essa demanda e acabar com o trabalho
+
+**IA:** Pelo log do Docker, achou a causa: um arquivo de *socket* (`docker-secrets-engine\engine.sock`) corrompido pelo travamento, que nem o Windows conseguia apagar. Fechou o Docker, renomeou essa pasta para `docker-secrets-engine.travado` (sem apagar nada) e reabriu; o Docker voltou em 20 s. Parou os meus outros containers (só parou, sem apagar) e conferiu que a imagem da prova continuava intacta. Mediu a amostra e a escala e montou `fundamentos.md` (com a conta do HDFS: 5 blocos, 15 réplicas, 1,83 GiB brutos) e `analise.md`. Os números mostraram que a árvore perde para a linha de base em escala (0,8112 contra 0,90) e que o sentimento bate 100% com o `rating` porque as reviews têm só 48 palavras distintas. Ao tentar gravar no projeto, a gravação foi bloqueada pelo sistema de permissões, porque eu ainda não tinha aprovado esses arquivos. Então mandou os 4 documentos para a minha análise.
+
+**Decisão:** aprovei na troca 42.
+
+**Arquivos afetados:** nenhum (rascunho fora do projeto)
+
+## Troca 42
+**Eu:** aprovo a parte C, de uma resumina no historico de conversa nossa onde o professor pediu para deixar salvo para ficar facil de entender quando tudo estiver pronto me avisa para eu revisar antes de fazer o PR
+
+**IA:** Gravou `fundamentos.md`, `analise.md`, `USO_DE_IA.md` e a seção "O que mudou" do `planejamento.md`. Registrou as trocas 35 a 42 e colocou um resumo no início deste registro, com as etapas, o que ficou pronto e o que depende de mim. Conferiu o projeto inteiro antes da minha revisão final.
+
+**Decisão:** Parte C gravada; revisão final é minha antes do PR.
+
+**Arquivos afetados:** `docs/fundamentos.md`, `docs/analise.md`, `docs/USO_DE_IA.md`, `docs/planejamento.md`, `docs/ia/conversa-01-claude.md`
+
+## Troca 43
+**Eu:** Sim, apague
+
+**IA:** Removeu do topo do `DECISOES.md` as instruções do modelo (o aviso "Template", a seção "Como preencher uma entrada" e o exemplo fictício) e pôs no lugar uma frase com os campos de cada entrada. As 18 seções de decisões continuaram intactas.
+
+**Decisão:** `DECISOES.md` sem texto do modelo.
+
+**Arquivos afetados:** `docs/DECISOES.md`, `docs/ia/conversa-01-claude.md`
