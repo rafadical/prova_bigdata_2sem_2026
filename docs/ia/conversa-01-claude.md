@@ -41,3 +41,30 @@
 **Decisão:** correção aprovada e validada; etapa 1 concluída.
 
 **Arquivos afetados:** `Dockerfile`
+
+## Troca 5
+**Eu:** o git commit nao foi, me mande novamente como commitar
+
+**IA:** Leu a saída do meu terminal e identificou que eu estava na pasta acima do repositório (`not a git repository`). Passou os comandos de novo, começando por entrar em `prova_bigdata_2sem_2026`, separando o commit do planejamento do commit do ambiente e explicando como configurar nome e e-mail no git se necessário. Não executou nenhum comando git.
+
+**Decisão:** fiz os commits eu mesmo.
+
+**Arquivos afetados:** nenhum
+
+## Troca 6
+**Eu:** commitei, pode mandar o wordcount para análise
+
+**IA:** Rodou a lógica na amostra (sem gravar no projeto) e propôs, para minha análise, o estágio `wordcount` em MapReduce com etapas explícitas (split, map, shuffle, reduce), testes próprios, um `pytest.ini` e a entrada do `DECISOES.md`.
+
+**Decisão:** analisei e aprovei na troca 7.
+
+**Arquivos afetados:** nenhum
+
+## Troca 7
+**Eu:** Aprovo o wordcount
+
+**IA:** Gravou o estágio `wordcount`, os testes, o `pytest.ini` e a entrada `wordcount` do `DECISOES.md`. Reconstruiu a imagem e testou no container sem rede: `./run.sh wordcount`, chamado de outra pasta, saiu com código 0 e gerou o CSV no formato e na ordem do enunciado; `pytest` com 2 testes passando.
+
+**Decisão:** wordcount aprovado e validado.
+
+**Arquivos afetados:** `src/mercadofacil/estagios/wordcount.py`, `tests/test_wordcount.py`, `pytest.ini`, `docs/DECISOES.md`

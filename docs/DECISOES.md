@@ -32,12 +32,24 @@
 ---
 
 ## wordcount
-- **Problema:**
-- **Escolha:**
-- **Alternativas consideradas:**
-- **Por que a escolha:**
-- **Limitações e riscos:**
-- **O que mudaria em outro cenário:**
+- **Problema:** contar as palavras dos títulos de produto (`titles.txt`, 10 linhas na
+  amostra e uma por produto em escala), preservando maiúsculas, com ordenação por
+  contagem decrescente e desempate alfabético.
+- **Escolha:** MapReduce em Python puro com as quatro etapas em funções separadas:
+  `dividir` (split), `mapear` (map), `embaralhar` (shuffle) e `reduzir` (reduce).
+- **Alternativas consideradas:** (1) Hadoop Streaming com mapper e reducer em
+  scripts; (2) Spark com `flatMap` e `reduceByKey`; (3) `collections.Counter`.
+- **Por que a escolha:** o container da correção não tem Hadoop nem rede, e subir
+  HDFS e YARN para 10 linhas custaria mais que o processamento. O Spark já é o tema
+  dos estágios `rdd` e `sql`, e o `Counter` esconderia as etapas que o tema pede.
+  Funções separadas deixam cada fase visível e testável, e a mesma lógica de
+  `mapear` e `reduzir` serviria de mapper e reducer no Hadoop Streaming.
+- **Limitações e riscos:** roda num único processo e guarda tudo em memória, então
+  não distribui de verdade. O shuffle em dicionário não aguentaria milhões de
+  títulos numa máquina pequena.
+- **O que mudaria em outro cenário:** com títulos na casa de GB, eu levaria
+  `mapear` e `reduzir` para o Hadoop Streaming ou para o `reduceByKey` do Spark e
+  adicionaria um combiner (soma parcial no mapper) para reduzir o shuffle.
 
 ## stream
 (mesmos campos)
