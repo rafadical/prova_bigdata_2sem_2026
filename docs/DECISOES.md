@@ -52,28 +52,201 @@
   adicionaria um combiner (soma parcial no mapper) para reduzir o shuffle.
 
 ## stream
-(mesmos campos)
+- **Problema:** contar os eventos por `event_type` (60 eventos na amostra, 5 milhões
+  em escala) consumindo-os como fluxo, e entregar a contagem acumulada ao final.
+- **Escolha:** Spark Structured Streaming com fonte de arquivos. Um produtor fatia o
+  `events.jsonl` em lotes de 20 linhas numa pasta monitorada; o consumidor lê um lote
+  por micro-batch (`maxFilesPerTrigger=1`), agrega com estado (`groupBy().count()`,
+  modo `complete`) e encerra com o gatilho `availableNow` quando a fila esvazia.
+- **Alternativas consideradas:** (1) Kafka como broker, com o Spark lendo do tópico;
+  (2) ler o arquivo linha a linha em Python, mantendo um contador.
+- **Por que a escolha:** a correção roda sem rede e sem serviços extras, e o Kafka
+  exigiria um broker (e um ZooKeeper ou KRaft) dentro do container só para 60
+  eventos. A fonte de arquivos mantém o mesmo modelo do Kafka (micro-batches,
+  checkpoint de offsets, estado agregado) e o código de agregação seria o mesmo
+  trocando `.json(pasta)` por `.format("kafka")`. O laço em Python não mostra
+  nenhum conceito de streaming (estado, gatilho, modo de saída).
+- **Limitações e riscos:** a "chegada" dos lotes é simulada; o checkpoint fica numa
+  pasta temporária, então uma nova execução recomeça do zero; o modo `complete`
+  mantém toda a tabela de resultado em memória, o que só é viável porque
+  `event_type` tem 3 valores.
+- **O que mudaria em outro cenário:** com eventos chegando de verdade, eu usaria
+  Kafka como fonte, checkpoint em armazenamento durável (S3) e janelas de tempo
+  sobre `ts` com watermark, em vez de uma contagem global.
 
 ## NoSQL
-(mesmos campos)
+- **Problema:** guardar o catálogo (10 produtos na amostra, 5 campos cada) num modelo
+  NoSQL e contar os produtos por categoria como uma consulta nesse modelo, com
+  parser e printer que preservem os dados na ida e volta.
+- **Escolha:** modelo de documentos (estilo MongoDB). Cada produto é um documento
+  autocontido numa coleção; a contagem é um pipeline de agregação
+  `[$group por category com $sum: 1, $sort por _id]`, executado por uma coleção em
+  memória que implementa as etapas `$group` e `$sort`.
+- **Alternativas consideradas:** (1) chave-valor (Redis), com um contador por
+  categoria; (2) colunar (Cassandra), com uma tabela particionada por categoria;
+  (3) um MongoDB real no container.
+- **Por que a escolha:** o produto já chega como objeto JSON com campos fixos e é
+  sempre lido inteiro, que é o caso de uso do modelo de documentos. O chave-valor
+  exigiria manter o contador à parte a cada inserção e não responderia a outras
+  consultas sem novas chaves. O colunar obriga a desenhar a tabela pela consulta,
+  o que é excessivo para 10 produtos. Um MongoDB real precisaria de um serviço
+  rodando no container da correção, que é executado sem rede; por isso a consulta
+  segue a sintaxe do MongoDB e roda igual num `db.produtos.aggregate(...)`.
+- **Limitações e riscos:** a coleção é em memória e só implementa `$group` com
+  `$sum` constante e `$sort`. Não há índices nem persistência, e o catálogo
+  inteiro precisa caber na memória.
+- **O que mudaria em outro cenário:** com milhões de produtos ou consultas
+  concorrentes, eu usaria um MongoDB real com índice em `category`, mantendo o
+  mesmo pipeline.
 
 ## RDD
-(mesmos campos)
+- **Problema:** somar o `price` dos eventos `purchase` por `user_id` (6 de 60
+  eventos são compras na amostra; em escala, uma fração de 5 milhões) e listar só
+  quem comprou, em ordem numérica de usuário, com 2 casas decimais.
+- **Escolha:** API RDD do Spark: `textFile` → `map(json.loads)` →
+  `filter(purchase)` → `map((user_id, Decimal(preço)))` → `reduceByKey(soma)` →
+  `sortByKey()`, com uma única ação (`collect`) no final.
+- **Alternativas consideradas:** (1) `groupByKey` seguido de soma; (2) somar o
+  preço como `float`; (3) DataFrame com `groupBy().sum()`.
+- **Por que a escolha:** o `reduceByKey` soma parcialmente dentro de cada partição
+  antes do shuffle, então trafega um valor por usuário por partição, enquanto o
+  `groupByKey` enviaria todos os preços pela rede, o que pesa com 5 milhões de
+  eventos. O `Decimal` soma os preços (2 casas, conferido na amostra) sem erro de
+  ponto flutuante, que poderia mudar a segunda casa decimal. O DataFrame é a API
+  estruturada, que o enunciado veta neste estágio.
+- **Limitações e riscos:** o RDD não passa pelo otimizador Catalyst, e cada linha
+  é lida como texto e desserializada em Python, o que é mais lento que o leitor
+  JSON nativo do Spark. O `Decimal` é mais lento que `float`. O `collect` traz o
+  resultado para o driver, viável porque há um registro por comprador.
+- **O que mudaria em outro cenário:** sem a exigência da API de baixo nível, eu
+  usaria DataFrame com `DecimalType`. Com milhões de compradores, gravaria a saída
+  com `saveAsTextFile` e juntaria as partes, em vez de usar `collect`.
 
 ## SQL
-(mesmos campos)
+- **Problema:** somar o `price` dos eventos `purchase` por categoria de produto, o
+  que exige juntar eventos (60 na amostra, 5 milhões em escala) com o catálogo
+  (10 produtos) por `product_id`.
+- **Escolha:** API estruturada do Spark: os dois Parquet são lidos como DataFrame,
+  registrados como tabelas temporárias e consultados com um único `SELECT ... JOIN
+  ... WHERE ... GROUP BY ... ORDER BY`, somando em `DECIMAL(18,2)`.
+- **Alternativas consideradas:** (1) a mesma lógica com métodos de DataFrame
+  (`join`, `filter`, `groupBy().agg()`); (2) ler os `.jsonl`/`.json` em vez dos
+  Parquet; (3) somar o preço como `double`.
+- **Por que a escolha:** o enunciado pede a agregação em SQL, e a consulta fica
+  legível para quem conhece o modelo dimensional (é a mesma pergunta que a camada
+  gold responde no Athena). Os dois caminhos geram o mesmo plano no Catalyst, que
+  aplica o filtro de `purchase` antes da junção e, como o catálogo é pequeno,
+  escolhe um broadcast join (sem shuffle dos eventos). O Parquet já traz o schema
+  tipado e permite ler só as colunas usadas. O `DECIMAL` evita que erros de float
+  mudem a segunda casa decimal.
+- **Limitações e riscos:** a junção é interna, então uma compra de produto
+  inexistente no catálogo é descartada sem aviso (conferido: na amostra não há
+  nenhuma). O `collect` traz o resultado ao driver, viável porque há uma linha por
+  categoria.
+- **O que mudaria em outro cenário:** com produtos faltando no catálogo, eu usaria
+  `LEFT JOIN` e uma categoria "desconhecida" para não perder receita, e mandaria
+  essas compras para a quarentena, como na camada silver da AWS.
 
 ## ML
-(mesmos campos)
+- **Problema:** prever se um evento vira compra (`converteu`) a partir de preço,
+  razão de preço e faixa do usuário, com resultado reproduzível (60 eventos na
+  amostra, 6 compras, ou seja, 10% de positivos).
+- **Escolha:** `DecisionTreeClassifier(random_state=42)` com as features `price`,
+  `price_ratio`, `user_bucket`, divisão 70/30 com `random_state=42` e acurácia
+  arredondada em 4 casas, exatamente como fixado no enunciado. O Parquet é lido
+  com pandas.
+- **Alternativas consideradas:** (1) Spark MLlib (`DecisionTreeClassifier` do
+  `pyspark.ml`); (2) incluir `event_type_idx` como feature; (3) medir com F1 ou
+  AUC em vez de acurácia.
+- **Por que a escolha:** a configuração foi fixada para que o resultado bata com
+  o do professor, e só o scikit-learn com a mesma divisão reproduz o mesmo número.
+  O MLlib usaria outro algoritmo de divisão e outra aleatoriedade, e para 60
+  linhas subir o Spark não traz ganho. O `event_type_idx` foi excluído porque o
+  valor 2 coincide exatamente com `converteu = 1` (conferido na amostra): é
+  vazamento de alvo e leva a acurácia a 1.0 sem aprender nada.
+- **Limitações e riscos:** com 10% de positivos, a acurácia engana: sempre prever
+  "não comprou" já acerta 0.8889 no conjunto de teste, contra 0.9444 da árvore
+  (1 acerto a mais em 18). Uma árvore sem limite de profundidade decora o treino
+  com facilidade.
+- **O que mudaria em outro cenário:** sem a configuração fixa, eu usaria validação
+  cruzada estratificada, F1 ou AUC da classe positiva e limitaria a profundidade
+  da árvore. Em escala, treinaria com o MLlib para não precisar trazer milhões de
+  linhas para a memória do pandas.
 
 ## NLP
-(mesmos campos)
+- **Problema:** classificar o sentimento de 15 reviews curtas (5 a 6 tokens cada,
+  todas em minúsculas e sem pontuação na amostra) como `pos`, `neg` ou `neu` e
+  contar seus tokens.
+- **Escolha:** Python puro: tokenização por `str.split()`, léxicos do enunciado em
+  `frozenset` (consulta em tempo constante) e contagem de acertos em cada léxico,
+  seguindo a regra de desempate do enunciado.
+- **Alternativas consideradas:** (1) normalizar o texto (minúsculas, remover
+  acentos e pontuação) antes de comparar; (2) tratar negação ("nao recomendo"
+  invertendo o termo seguinte); (3) um modelo treinado (por exemplo, TF-IDF com
+  regressão logística) usando o `rating` como rótulo.
+- **Por que a escolha:** a saída é comparada valor a valor com a regra exata do
+  enunciado, então qualquer normalização ou tratamento de negação mudaria o
+  resultado esperado. Na amostra os textos já chegam em minúsculas e sem
+  pontuação, então normalizar não mudaria nada aqui. Um modelo treinado precisaria
+  de muito mais que 15 exemplos e não seria a regra pedida.
+- **Limitações e riscos:** não entende negação ("nao recomendo" conta um negativo
+  e um positivo), não reconhece variações ("rapido" não casa com "rapida") e
+  palavras com maiúscula ou pontuação colada ("Excelente!") ficam fora do léxico.
+- **O que mudaria em outro cenário:** com textos reais, eu normalizaria
+  maiúsculas, acentos e pontuação, trataria negação e mediria a concordância com o
+  `rating`. Com volume grande, trocaria o léxico fixo por um modelo treinado
+  com as próprias reviews.
 
 ## DW
-(mesmos campos)
+- **Problema:** ranquear as categorias pela receita calculada no estágio `sql` (3
+  categorias na amostra) e devolver as 5 maiores, com desempate alfabético e
+  posições únicas.
+- **Escolha:** carregar o `revenue_by_category.csv` numa tabela SQLite em memória,
+  com a receita em centavos inteiros, e ranquear com a função de janela
+  `ROW_NUMBER() OVER (ORDER BY revenue_centavos DESC, category ASC)`, filtrando
+  `posicao <= 5`.
+- **Alternativas consideradas:** (1) ordenar em Python com `sorted` e fatiar os
+  5 primeiros; (2) `RANK()` em vez de `ROW_NUMBER()`; (3) Spark SQL com a mesma
+  função de janela.
+- **Por que a escolha:** o ranking com função de janela é a construção típica de
+  consulta analítica sobre um data warehouse, e a mesma consulta roda no Athena
+  sobre a camada gold. O `RANK()` daria a mesma posição a categorias empatadas,
+  mas o enunciado exige desempate por nome, então cada categoria precisa de uma
+  posição única. O SQLite vem com o Python e não precisa de serviço; subir o Spark
+  para ranquear 3 linhas custaria segundos sem ganho. Centavos inteiros tornam a
+  comparação de empate exata.
+- **Limitações e riscos:** o SQLite em memória serve para o volume de uma linha por
+  categoria, não para consultar a tabela fato inteira. A conversão para centavos
+  supõe receita com no máximo 2 casas, o que vale porque a entrada vem do estágio
+  `sql`.
+- **O que mudaria em outro cenário:** com o modelo dimensional materializado, eu
+  rodaria o ranking direto sobre a tabela fato no Athena ou num warehouse
+  (Redshift), sem a etapa intermediária em CSV.
 
 ## visualização
-(mesmos campos)
+- **Problema:** gerar a base do dashboard (participação de cada categoria na
+  receita, a partir das 3 categorias ranqueadas na amostra) e pelo menos 2
+  gráficos que respondam a perguntas de negócio.
+- **Escolha:** o estágio `viz` calcula `pct_share` em Python puro, seguindo
+  literalmente a fórmula do enunciado em `float`. Os gráficos saem de um script
+  separado (`scripts/gerar_graficos.py`) com matplotlib, fora do `run.sh`.
+- **Alternativas consideradas:** (1) calcular `pct_share` com `Decimal`; (2)
+  gerar os gráficos dentro do estágio `viz`; (3) adicionar matplotlib ao
+  `requirements.txt`; (4) um dashboard interativo (HTML ou BI).
+- **Por que a escolha:** o enunciado fixa a conta e a formatação
+  (`revenue / soma × 100` com `f"{x:.2f}"`), e fazer a mesma conta em `float`
+  é o que tem mais chance de bater nos casos de arredondamento no limite. O
+  `requirements.txt` define o ambiente da correção; adicionar uma biblioteca
+  poderia ser lido como ambiente diferente do pedido, e o estágio `viz` só
+  precisa gravar o CSV. Os PNGs entram no repositório, então ninguém precisa
+  gerá-los de novo para ler a documentação.
+- **Limitações e riscos:** as fatias arredondadas podem não somar 100,00 (na
+  amostra somam 100,01). Os gráficos são estáticos e precisam ser regerados
+  quando os dados mudam. O script precisa de internet para instalar o
+  matplotlib.
+- **O que mudaria em outro cenário:** com usuários de negócio consultando
+  todo dia, eu ligaria um dashboard (QuickSight ou Superset) direto nas tabelas
+  gold no Athena, em vez de PNGs estáticos.
 
 ## pipeline integrado
 (mesmos campos)

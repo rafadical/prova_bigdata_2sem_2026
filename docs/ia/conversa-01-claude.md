@@ -212,3 +212,21 @@
 **Decisão:** modelo dimensional aprovado.
 
 **Arquivos afetados:** `docs/modelo-dimensional.md`, `docs/modelo-dimensional.sql`
+
+## Troca 24
+**Eu:** Sim, viz
+
+**IA:** Montou o estágio `viz` num rascunho fora do projeto e testou no container sem rede, encadeado depois de `sql` e `dw`: pct_share livros 48.76, eletronicos 37.42, moda 13.83; 2 testes passando. Escreveu um script separado (`scripts/gerar_graficos.py`, fora do `run.sh`, com matplotlib instalado só na hora de gerar) que produziu dois PNG: receita por categoria e funil por categoria. Conferiu as imagens. Propôs para minha análise o código, os testes, o script, os gráficos, o `docs/visualizacao.md` e a entrada do `DECISOES.md`.
+
+**Decisão:** analisei e aprovei na troca 25.
+
+**Arquivos afetados:** nenhum (protótipo fora do projeto)
+
+## Troca 25
+**Eu:** aprovo o viz, falta muita coisa para finalizar ?
+
+**IA:** Gravou no projeto o estágio `viz`, os testes, o `scripts/gerar_graficos.py`, os dois PNG em `docs/img/`, o `docs/visualizacao.md` e a entrada de visualização do `DECISOES.md`. Reconstruiu a imagem e testou no container sem rede, encadeando `sql` → `dw` → `viz`: código 0 e pct_share 48.76 / 37.42 / 13.83; a suíte completa passou com 17 testes. Levantou o que ainda falta para finalizar a prova, separado por parte (A, B, C e entrega) e indicando o que depende de mim (desenho da arquitetura, execução no AWS Learner Lab, fork e PR).
+
+**Decisão:** viz aprovado e validado.
+
+**Arquivos afetados:** `src/mercadofacil/estagios/viz.py`, `tests/test_viz.py`, `scripts/gerar_graficos.py`, `docs/img/receita_por_categoria.png`, `docs/img/funil_por_categoria.png`, `docs/visualizacao.md`, `docs/DECISOES.md`
