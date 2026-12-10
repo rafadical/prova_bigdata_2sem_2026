@@ -78,9 +78,10 @@ aceita, um driver e um executor.
 - O dataset completo (5 milhões de eventos) tem cerca de 835 MB de entrada
   processada. Com os 4 vCPU de um executor, a estimativa era de cerca de 6 min
   de processamento, mais a partida do Glue.
-- **Medido no Lab (09/12/2026):** o job terminou com SUCCEEDED em **172 s**
-  (2 DPU, G.1X × 2) com os 5 milhões de eventos e em 94 s com 300 mil. São
-  0,096 DPU-hora, cerca de **US$ 0,04** por execução. O Glue foi cerca de 2 vezes
+- **Medido no Lab (09/12/2026):** o job terminou com SUCCEEDED em **172 s** e,
+  numa segunda rodada para as evidências, em **154 s** (2 DPU, G.1X × 2), com os
+  5 milhões de eventos; com 300 mil, em 94 s. Cada rodada custa cerca de
+  0,09 DPU-hora, ou **US$ 0,04**. O Glue foi cerca de 2 vezes
   mais rápido que a estimativa local (cerca de 1,2 MB/s por vCPU, contra 0,63).
   A estimativa de 1 TB abaixo mantém a taxa local, mais conservadora: com a
   taxa medida, o custo do job cairia para cerca da metade.

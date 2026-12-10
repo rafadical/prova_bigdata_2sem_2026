@@ -21,7 +21,7 @@ credenciais da AWS ficaram só na minha máquina.
 | 28 a 32 | credenciais do Learner Lab e infra Terraform | bucket via CloudFormation (SCP bloqueia `aws_s3_bucket`); `plan` sem erros |
 | 33 e 34 | job de ETL (raw → silver + quarentena → gold), scripts da AWS, `nuvem.md` | 30 testes; gold igual ao estágio `sql`; custo de cerca de US$ 263 por mês com 1 TB por base |
 | 35 a 45 | Parte C: fundamentos, análise, uso de IA e desenho de arquitetura | números medidos em escala; o Docker travou e foi recuperado sem perda de dados |
-| 46 a 62 | execução no Learner Lab | job SUCCEEDED em 172 s com 5 milhões de eventos; Parquet particionado escaneou cerca de 3.355 vezes menos que o JSON; destroy completo |
+| 46 a 85 | execução no Learner Lab (duas rodadas) e preparação da entrega | job SUCCEEDED (172 s e 154 s) com 5 milhões de eventos; Parquet particionado escaneou cerca de 3.355 vezes menos que o JSON; 5 de 6 evidências; 4 commits de arquivos que estavam fora do git |
 
 **Erros da IA, todos pegos em testes antes de chegar ao projeto:** Spark
 sem rede (troca 3), `F.nullif` inexistente e opção `multiLine` vazando entre
@@ -597,3 +597,210 @@ detalhado, troca a troca, vem a seguir.
 **Decisão:** aprovei; a IA gravou o `nuvem.md` e este registro.
 
 **Arquivos afetados:** `aws-lab/scripts/sql/comparacao.sql`, `aws-lab/nuvem.md`, `docs/ia/conversa-01-claude.md`
+
+## Troca 63
+**Eu:** o commit e os executavel estão criando outros terminais
+
+**IA:** Explicou que cada botão Run abre uma aba nova na pasta de cima, o que fazia o `git` rodar fora do projeto. Reescreveu os comandos com o `cd` na mesma linha e um `if ($?)` para só fazer o commit se o `add` der certo.
+
+**Decisão:** todos os comandos passam a começar com o `cd`.
+
+**Arquivos afetados:** nenhum
+
+## Troca 64
+**Eu:** rodei o commit, verifique
+
+**IA:** Leu o terminal e confirmou o commit. Viu no `git status` dois problemas: arquivos que nunca tinham sido versionados (Terraform, 9 estágios, testes, `analise.md`, `fundamentos.md`, `api.md`) e arquivos de referência marcados como alterados ou apagados (`gerar_dados.py`, `README.md`, `GEMINI.md`). Conferiu que o `.gitignore` bloqueia `terraform.tfvars` e o estado. Pediu um `git diff` antes de commitar os arquivos de referência.
+
+**Decisão:** commitar os arquivos que faltam; investigar os alterados.
+
+**Arquivos afetados:** nenhum
+
+## Troca 65
+**Eu:** adicione os prints
+
+**IA:** Procurou imagens nas pastas do usuário e não achou nenhum print salvo; as abas do terminal já estavam fechadas. Recusou-se a montar imagens a partir do texto do terminal, porque evidência precisa ser print real. Propôs recuperar pelo histórico da área de transferência ou refazer o ciclo no Lab.
+
+**Decisão:** refazer o ciclo no Lab.
+
+**Arquivos afetados:** nenhum
+
+## Troca 66
+**Eu:** me mande todos os executavel e eu vou mandar aqui no chat os print para colocar na pasta correto
+
+**IA:** Passou os comandos das 6 evidências, cada um com o `cd`, e ajustou a máscara para cobrir também o número encurtado da conta (`:\d{6}...`), que tinha escapado no primeiro destroy.
+
+**Decisão:** eu tiro os prints e colo na conversa; a IA confere e salva.
+
+**Arquivos afetados:** nenhum
+
+## Troca 67
+**Eu:** (7 prints) adicione esses print nas evidencias
+
+**IA:** Salvou o print 1. Recusou os outros: os comandos foram rodados sem esperar o anterior terminar, então o print do S3 mostrava 0 bytes, o job falhou por falta dos dados e o print do apply pegou o meio da execução.
+
+**Decisão:** esperar cada comando terminar antes do próximo.
+
+**Arquivos afetados:** `aws-lab/evidencias/1-identidade.png`
+
+## Troca 68
+**Eu:** (2 prints) adicione esses
+
+**IA:** Recusou os dois (790 MiB e job RUNNING). Viu no terminal que a internet tinha caído durante o envio do `reviews.jsonl`, o que fez o job falhar de novo. Reenviou só os 2 arquivos que faltavam: 7 arquivos, 938,7 MiB.
+
+**Decisão:** refazer os prints 3 e 4 com a raw completa.
+
+**Arquivos afetados:** nenhum
+
+## Troca 69
+**Eu:** (3 prints) adicione essas ultimas evidencias e verifique se ficou algo
+
+**IA:** Salvou o print 3 (938,7 MiB) e o print 4 (job SUCCEEDED em 154 s, crawler com as duas tabelas). Listou o que faltava: 2, 5 e 6.
+
+**Decisão:** seguir para os prints 2, 5 e 6.
+
+**Arquivos afetados:** `aws-lab/evidencias/3-raw-s3.png`, `aws-lab/evidencias/4-glue-succeeded.png`
+
+## Troca 70
+**Eu:** (7 prints) tem muita coisa, não vou ficar printando tudo
+
+**IA:** Usou só o primeiro e o último: o `apply` com os Outputs e o fim do destroy (7 destruídos, conta mascarada). Avisou que o destroy veio antes do print do Athena, que ficou sem dados para consultar.
+
+**Decisão:** subir a infra de novo só para o print 5.
+
+**Arquivos afetados:** `aws-lab/evidencias/2-apply.png`, `aws-lab/evidencias/6-destroy.png`
+
+## Troca 71
+**Eu:** sim, pode rodar tudo
+
+**IA:** Rodou o `apply` e o envio com até 3 tentativas por arquivo, para aguentar quedas de internet; o job e o crawler rodam em seguida.
+
+**Decisão:** eu tiro só o print 5 e depois rodo o destroy sem print.
+
+**Arquivos afetados:** nenhum
+
+## Troca 72
+**Eu:** já terminou? posso tirar o print 5?
+
+**IA:** Ainda não: o primeiro arquivo (623,7 MiB) ainda estava subindo.
+
+**Decisão:** esperar.
+
+**Arquivos afetados:** nenhum
+
+## Troca 73
+**Eu:** depois dessa print acabou ?
+
+**IA:** Listou o que faltava depois do Lab: "O que aprendi", conferir os arquivos de referência alterados, commitar os arquivos não versionados, arquivo de entrega, push e PR.
+
+**Decisão:** nenhuma.
+
+**Arquivos afetados:** nenhum
+
+## Troca 74
+**Eu:** adiante tudo
+
+**IA:** Viu que os arquivos de referência marcados como alterados estão todos com fim de linha CRLF, o que indica diferença só de quebra de linha, e passou os comandos para confirmar e restaurar. Preparou os rascunhos do `nuvem.md`, destas trocas e do arquivo de entrega.
+
+**Decisão:** aprovei na troca 85.
+
+**Arquivos afetados:** `aws-lab/nuvem.md`, `docs/ia/conversa-01-claude.md`
+
+## Troca 75
+**Eu:** eu fiz varios commits, por que eles não foram para o professor
+
+**IA:** Explicou que commit só salva no meu PC (o `git status` dizia "ahead of 'origin/master' by 8 commits"), que o push leva os commits para o meu fork e que o professor recebe só o PR com o link do fork e o hash. Pediu para conferir o `git remote -v` antes do push.
+
+**Decisão:** commitar o que falta antes do push.
+
+**Arquivos afetados:** nenhum
+
+## Troca 76
+**Eu:** me mande os commits para terraform estagios docs prints
+
+**IA:** Passou 4 commits separados (Terraform, estágios e testes, documentação, evidências), cada um com o `cd` e o `if ($?)`.
+
+**Decisão:** eu rodei os 4; no `git status` seguinte não sobrou nenhum arquivo não versionado, e na pasta `infra` só entraram os 5 arquivos sem segredo.
+
+**Arquivos afetados:** nenhum (commits meus)
+
+## Troca 77
+**Eu:** o que falta para eu entregar o PR, ignore esses arquivos faltando
+
+**IA:** Leu o terminal e confirmou os 4 commits. Explicou que os arquivos de referência alterados ficam fora do commit, então o fork mantém as versões originais. Lembrou que a infra estava no ar e passou o destroy e os passos de push, branch de entrega e PR.
+
+**Decisão:** nenhuma.
+
+**Arquivos afetados:** nenhum
+
+## Troca 78
+**Eu:** vou adicionar esses arquivos faltando, me mande a sequencia para fazer o PR e entregar o trabalho de forma correta
+
+**IA:** Montou a sequência de 16 passos em três partes: completar o trabalho, enviar ao fork e abrir o PR de entrega. Avisou que o envio para o print 5 seguia falhando.
+
+**Decisão:** nenhuma.
+
+**Arquivos afetados:** nenhum
+
+## Troca 79
+**Eu:** (informei meu nome e RA)
+
+**IA:** Preencheu o RA nos comandos da branch de entrega e no modelo do `entrega/<RA>.md`. Pôs o nome só no arquivo de entrega, como o modelo do professor pede, e não neste registro.
+
+**Decisão:** nenhuma.
+
+**Arquivos afetados:** nenhum
+
+## Troca 80
+**Eu:** me mande o passo a passo desde o passo 1, vou adicionar os arquivos e fazer o PR para o professor
+
+**IA:** Repetiu a sequência completa com o RA preenchido. Para o print 5, deu duas opções: usar o dataset de teste, que sobe mais rápido, ou pular a evidência.
+
+**Decisão:** nenhuma.
+
+**Arquivos afetados:** nenhum
+
+## Troca 81
+**Eu:** (print com `TABLE_NOT_FOUND`) ultimo que faltou, verifique se agora foi tudo
+
+**IA:** Recusou o print: a tabela não existia porque o job ainda não tinha rodado. Parou o envio grande e começou a enviar o dataset de teste.
+
+**Decisão:** seguir com o dataset de teste.
+
+**Arquivos afetados:** nenhum
+
+## Troca 82
+**Eu:** Try again
+
+**IA:** Viu que até os arquivos pequenos falhavam e que a listagem do S3 dava erro. Testou a conexão (o S3 respondia) e as permissões: todas as chamadas davam `AccessDenied`, porque a sessão do Learner Lab tinha expirado. Os recursos continuam na conta, congelados, e o destroy só funciona com o Lab ligado de novo.
+
+**Decisão:** reiniciar o Lab para o print 5 e o destroy.
+
+**Arquivos afetados:** nenhum
+
+## Troca 83
+**Eu:** faltou 1 evidencia ?
+
+**IA:** Confirmou que falta só a `5-athena.png`. Ofereceu, se eu entregar sem ela, uma nota no `aws-lab/evidencias/README.md` explicando que os números do Athena estão no `nuvem.md`.
+
+**Decisão:** nenhuma.
+
+**Arquivos afetados:** nenhum
+
+## Troca 84
+**Eu:** fora essa ultima evidencia o que mais falta
+
+**IA:** Listou o que faltava: destroy (obrigatório), "O que aprendi", aprovar estes rascunhos, commit, restaurar os arquivos de referência, push, branch de entrega e PR.
+
+**Decisão:** nenhuma.
+
+**Arquivos afetados:** nenhum
+
+## Troca 85
+**Eu:** aprovo os rascunhos
+
+**IA:** Acrescentou ao `nuvem.md` a segunda medição do job (154 s) e gravou neste registro as trocas 63 a 85, com a linha do resumo atualizada.
+
+**Decisão:** rascunhos aprovados e gravados.
+
+**Arquivos afetados:** `aws-lab/nuvem.md`, `docs/ia/conversa-01-claude.md`

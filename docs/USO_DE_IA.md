@@ -90,4 +90,4 @@ máquina, e foi resolvido sem perda de dados.
 
 ## O que aprendi
 <!-- seção pessoal: escreva com as suas palavras -->
-(preencher por mim)
+Com esse trabalho, aprendi como funciona na prática uma plataforma de Big Data, desde a coleta até a análise dos dados. Entendi a importância de organizar os dados em camadas, separando os dados brutos, limpos e prontos para análise. Também aprendi a utilizar ferramentas como Docker, Spark, Python e SQL para processar grandes volumes de informações. Conheci um pouco mais sobre a AWS e como utilizar serviços na nuvem para armazenar e consultar dados. Aprendi que nem todos os dados estão corretos e que é importante validar e separar informações com erros. Também percebi que nem sempre um modelo de inteligência artificial apresenta bons resultados, sendo necessário testar e analisar com cuidado. No geral, aprendi que construir uma plataforma de dados exige planejamento, organização, testes e bastante atenção aos detalhes.
